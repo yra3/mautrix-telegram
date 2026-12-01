@@ -199,11 +199,26 @@ func (m *Manager) Run(ctx context.Context, api API, userID int64, opt AuthOption
 	}(); err != nil {
 		return errors.Wrap(err, "setup")
 	}
+	// Capture the state created by this Run: the deferred cleanup must never
+	// clear a state that belongs to a newer Run.
+	m.mux.Lock()
+	st := m.state
+	m.mux.Unlock()
+	defer func() {
+		// Release the internal state when this Run returns. The client can be
+		// restarted (watchdog, reconnect) and a leftover state would make the
+		// next Run fail with "already authorized" before it ever starts.
+		m.mux.Lock()
+		if m.state == st {
+			m.state = nil
+		}
+		m.mux.Unlock()
+	}()
 	if opt.OnStart != nil {
 		opt.OnStart(ctx)
 	}
 	wg.Go(func() error {
-		return m.state.Run(ctx)
+		return st.Run(ctx)
 	})
 	lg.Debug("Waiting for manager workgroup to exit")
 	return wg.Wait()
@@ -213,7 +228,13 @@ func (m *Manager) RemoveChannel(channelID int64, reason error) {
 	if m == nil {
 		return
 	}
-	m.state.RemoveChannel(channelID, reason)
+	m.mux.Lock()
+	state := m.state
+	m.mux.Unlock()
+	if state == nil {
+		return
+	}
+	state.RemoveChannel(channelID, reason)
 }
 
 func (m *Manager) loadState(ctx context.Context, api API, userID int64, forget bool) (State, error) {
