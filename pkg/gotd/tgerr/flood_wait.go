@@ -2,6 +2,9 @@ package tgerr
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -74,7 +77,11 @@ func FloodWait(ctx context.Context, err error, opts ...FloodWaitOption) (bool, e
 	if d, ok := AsFloodWait(err); ok && d < opt.maxDuration {
 		timer := opt.clock.Timer(d + 1*time.Second)
 		defer clock.StopTimer(timer)
-		zerolog.Ctx(ctx).Warn().Dur("duration", d).Msg("Waiting on flood wait")
+		ev := zerolog.Ctx(ctx).Warn().Dur("duration", d)
+		if _, file, line, ok := runtime.Caller(1); ok {
+			ev = ev.Str("caller", fmt.Sprintf("%s:%d", filepath.Base(file), line))
+		}
+		ev.Msg("Waiting on flood wait")
 		select {
 		case <-timer.C():
 			return true, err

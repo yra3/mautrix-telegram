@@ -150,6 +150,9 @@ type TelegramClient struct {
 	rejectedLogTS     map[networkid.PortalID]time.Time
 
 	backfillMuteLock sync.Mutex
+
+	avatarFailLock sync.Mutex
+	avatarFailures map[string]time.Time
 }
 
 type rejectionInfo struct {

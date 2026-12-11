@@ -1234,8 +1234,18 @@ func (tc *TelegramClient) convertPhoto(ctx context.Context, peerType ids.PeerTyp
 
 		avatar.Hash = ids.HashMediaID(mediaID)
 	} else {
+		key := avatarFailureKey(peerType, peerID, photo.GetID())
 		avatar.Get = func(ctx context.Context) (data []byte, err error) {
-			return media.NewTransferer(tc.client.API()).WithPhoto(photo).DownloadBytes(ctx)
+			if left, failed := tc.avatarRecentlyFailed(key); failed {
+				return nil, fmt.Errorf("avatar download skipped: previous attempt failed, retrying in %s", left.Round(time.Second))
+			}
+			data, err = media.NewTransferer(tc.client.API()).WithPhoto(photo).DownloadBytes(ctx)
+			if err != nil {
+				tc.markAvatarFailure(key)
+			} else {
+				tc.clearAvatarFailure(key)
+			}
+			return data, err
 		}
 	}
 

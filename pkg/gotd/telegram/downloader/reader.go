@@ -87,13 +87,21 @@ func (r *reader) nextPlain(ctx context.Context) (block, error) {
 	return r.next(ctx, offset, r.partSize)
 }
 
+// maxFloodRetries is how many times one chunk is retried after FLOOD_WAIT or a
+// timeout before the whole download is aborted.
+const maxFloodRetries = 3
+
 func (r *reader) next(ctx context.Context, offset int64, limit int) (block, error) {
 	floodOrTimeoutRetries := 0
 	for {
 		ch, err := r.sch.Chunk(ctx, offset, limit)
 
 		if flood, err := tgerr.FloodWait(ctx, err); err != nil {
-			if (flood || tgerr.Is(err, tg.ErrTimeout)) && floodOrTimeoutRetries < 10 {
+			// Cap the retry chain: every retry sleeps the full flood wait, so ten
+			// attempts can park a download (and the serial update handler that
+			// triggered it) for many minutes. Give up early and let the caller
+			// retry later instead.
+			if (flood || tgerr.Is(err, tg.ErrTimeout)) && floodOrTimeoutRetries < maxFloodRetries {
 				floodOrTimeoutRetries++
 				continue
 			}
