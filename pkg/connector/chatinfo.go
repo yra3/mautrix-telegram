@@ -580,9 +580,21 @@ func (tc *TelegramClient) filterChannelParticipants(participants []tg.ChannelPar
 }
 
 func (tc *TelegramClient) GetChatInfo(ctx context.Context, portal *bridgev2.Portal) (info *bridgev2.ChatInfo, err error) {
+	// Portal creation for a backlog of chats fires a burst of chat-info RPCs,
+	// which Telegram answers with FLOOD_WAIT. Serialize and space the calls, and
+	// hold every caller back while a flood wait is in effect.
+	release, lockErr := tc.acquireChatInfoSlot(ctx)
+	if lockErr != nil {
+		return nil, lockErr
+	}
+	defer release()
+
 	retry := true
 	for attempts := 0; retry && attempts < 5; attempts++ {
 		info, err = tc.getChatInfo(ctx, portal)
+		if flood, ok := floodWaitOf(err); ok {
+			tc.pauseChatInfo(flood)
+		}
 		retry, err = tgerr.FloodWait(ctx, err)
 	}
 	if err != nil {

@@ -153,6 +153,12 @@ type TelegramClient struct {
 
 	avatarFailLock sync.Mutex
 	avatarFailures map[string]time.Time
+
+	chatInfoOnce    sync.Once
+	chatInfoSem     chan struct{}
+	chatInfoStateMu sync.Mutex
+	chatInfoNext    time.Time
+	chatInfoBlocked time.Time
 }
 
 type rejectionInfo struct {
