@@ -78,6 +78,8 @@ type Client struct {
 	invoker tg.Invoker // immutable
 	// mw is list of middlewares used in invoker, can be blank.
 	mw []Middleware // immutable
+	// fileFlood pauses file transfers while a FLOOD_WAIT is in effect.
+	fileFlood fileFloodGate
 
 	// Telegram device information.
 	device DeviceConfig // immutable
@@ -185,6 +187,7 @@ func NewClient(appID int, appHash string, opt Options) *Client {
 	if opt.TracerProvider != nil {
 		client.tracer = opt.TracerProvider.Tracer(oteltg.Name)
 	}
+	client.mw = append(append([]Middleware{}, client.mw...), client.fileFloodMiddleware())
 	client.init()
 
 	// Including version into client logger to help with debugging.
